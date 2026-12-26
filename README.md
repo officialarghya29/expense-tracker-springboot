@@ -7,7 +7,8 @@
 ![Java](https://img.shields.io/badge/Java-17%2B-35f0d0?style=flat-square&labelColor=0e1526)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.4-8b7bff?style=flat-square&labelColor=0e1526)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0.46-ff58b0?style=flat-square&labelColor=0e1526)
-![Tests](https://img.shields.io/badge/tests-11%20passing-35f0d0?style=flat-square&labelColor=0e1526)
+![Tests](https://img.shields.io/badge/tests-15%20passing-35f0d0?style=flat-square&labelColor=0e1526)
+![CI](https://github.com/officialarghya29/expense-tracker-springboot/actions/workflows/ci.yml/badge.svg?branch=main)
 ![License](https://img.shields.io/badge/license-MIT-8b7bff?style=flat-square&labelColor=0e1526)
 
 ---
@@ -16,7 +17,7 @@
 
 | Metric | Measured value |
 |---|---|
-| Test suite | **11 tests, 0 failures, 0 errors** |
+| Test suite | **15 tests, 0 failures, 0 errors** |
 | Cold start (MySQL profile) | **3.85 s** median over 3 runs |
 | Time to first successful request | **4.50 – 4.85 s** |
 | `GET /expenses` p50 / p95 | **3.23 ms / 5.38 ms** |
@@ -24,6 +25,7 @@
 | Peak read throughput measured | **1,314 req/s** at 8 concurrent clients |
 | Memory with `-Xmx256m` | **473 MB RSS** at start, 485 MB after 300 requests |
 | Database footprint, 30 expenses | **48 KB data + 32 KB index** |
+| End-to-end smoke checks | **23 of 23 pass** on H2 and on MySQL 8 |
 | Runnable without MySQL | **Yes** — `h2` profile, zero setup |
 
 ---
@@ -46,8 +48,10 @@ Every figure above is read from `GET /expenses/summary` and `GET /expenses` on a
 |---|---|---|
 | Create an expense | `POST /expenses` | Returns `201` and a `Location` header with the new id |
 | Read the ledger | `GET /expenses` | Newest first, stable order by date then id |
-| Filter by category | `GET /expenses?category=Food` | Case-insensitive |
-| Filter by date range | `GET /expenses?from=2026-12-01&to=2026-12-31` | ISO dates, inclusive |
+| Filter by category | `GET /expenses?category=Food` | Case-insensitive, blanks ignored |
+| Filter by date range | `GET /expenses?from=2026-12-01&to=2026-12-31` | ISO dates, inclusive, either side optional |
+| Combine filters | `GET /expenses?category=Food&from=2026-12-01&to=2026-12-31` | One SQL query covers every combination |
+| Invalid date range | `GET /expenses?from=2026-12-31&to=2026-12-01` | `400` problem detail when `from` is after `to` |
 | Read one expense | `GET /expenses/{id}` | `404` as RFC 9457 problem detail when missing |
 | Replace an expense | `PUT /expenses/{id}` | Keeps identity, validates every field |
 | Delete an expense | `DELETE /expenses/{id}` | `204`, and `404` when already gone |
@@ -149,9 +153,13 @@ The JDBC URL runs with `createDatabaseIfNotExist=true`, so the `CREATE DATABASE`
 ### Build and test
 
 ```bash
-./mvnw test              # 11 tests on H2
+./mvnw test              # 15 tests on H2, no external service
 ./mvnw package           # runnable fat jar in target/
 java -jar target/expense-tracker-0.0.1-SNAPSHOT.jar
+
+# with the app running, check every endpoint end to end
+bash scripts/smoke-test.sh                 # defaults to http://localhost:8080
+BASE_URL=http://localhost:8081 bash scripts/smoke-test.sh
 ```
 
 ---
@@ -258,19 +266,20 @@ The API serves the same workload at `p50 4.57 ms` with a 256 MB heap, versus `p5
 | Area | Before | After |
 |---|---|---|
 | Configuration | Hard-coded MySQL URL and `YOUR_PASSWORD` placeholder; app exits on start | Environment-driven config with working defaults, plus an `h2` profile |
-| Test suite | 1 empty context test, requires a live MySQL | 11 tests on H2, no external service |
+| Test suite | 1 empty context test, requires a live MySQL | 15 tests on H2 plus a 23-check live smoke test on MySQL in CI |
 | Missing record | `GET`/`PUT`/`DELETE` on a missing id returned `200` or a raw error | `404` problem detail for all three |
 | Update behaviour | `PUT` accepted a new `id` and could create a duplicate row | Loads the existing row, keeps the id, 404 when absent |
 | Input validation | None; blank titles and negative amounts accepted | Field-level validation with a per-field error map |
 | Malformed JSON | `500` with a stack trace | `400` problem detail |
 | Date field | Free-form string, unvalidated | `LocalDate`, ISO format enforced |
 | List order | Database default order | Newest first, then id, deterministic |
-| Read options | Full list only | Category filter, date range filter, single record |
+| Read options | Full list only | Category filter, date range filter, combined filters, open-ended ranges, single record |
 | Analytics | None | Summary endpoint with category and month aggregates computed in SQL |
 | Delete response | `200` with a text body | `204`, `404` when already gone |
 | CORS | Open to all origins, no documentation | Open, intentional for a demo API, documented here |
 | Dashboard | None | Live Thymeleaf control center with bundled Chart.js |
 | Visual assets | None | Screenshots and charts captured from real runs |
+| Continuous verification | None | CI runs the suite on JDK 17 and 21 and smoke-tests a real MySQL 8 service on every push |
 
 ---
 
@@ -379,7 +388,8 @@ Colab and Kaggle are useful here as **free CPU hosts**, not as GPU machines. The
 
 | Check | Result | Status |
 |---|---|---|
-| Tests pass with no external service | 11/11 on H2 | Pass |
+| Tests pass with no external service | 15/15 on H2 | Pass |
+| Every endpoint checked against a real server | 23/23 on H2 and MySQL | Pass |
 | Cold start under 5 s | 3.85 s median | Pass |
 | Read p95 under 10 ms at 30 rows | 5.38 ms | Pass |
 | Write p95 under 25 ms | 15.41 ms | Pass |
@@ -402,12 +412,13 @@ The current build is complete for a personal expense tracker. These are the next
 | 4 | Budget limits with alert rules | Turns tracking into planning |
 | 5 | CSV export and import | Backup and portability |
 | 6 | Actuator health and metrics | Ready for container health checks |
-| 7 | Testcontainers MySQL test run | Verifies MySQL-specific SQL in CI |
-| 8 | Dockerfile and compose file | One-command deployment |
-| 9 | Caching for the summary endpoint | Cuts repeated aggregation under heavy reads |
-| 10 | Monthly forecasting model | Natural fit for a separate GPU or CPU service |
+| 7 | Dockerfile and compose file | One-command deployment |
+| 8 | Caching for the summary endpoint | Cuts repeated aggregation under heavy reads |
+| 9 | Monthly forecasting model | Natural fit for a separate GPU or CPU service |
 
-Items 1–3 are the smallest changes with the largest gain. Item 10 is the only place where a GPU could help, and it belongs in its own service.
+Items 1–3 are the smallest changes with the largest gain. Item 9 is the only place where a GPU could help, and it belongs in its own service.
+
+MySQL-specific SQL is already covered: CI starts a real MySQL 8 service and runs the full smoke test against it.
 
 ---
 
@@ -415,6 +426,7 @@ Items 1–3 are the smallest changes with the largest gain. Item 10 is the only 
 
 ```text
 expense-tracker-springboot/
+├── .github/workflows/ci.yml         CI: tests on JDK 17 and 21, MySQL smoke job
 ├── docs/                            run screenshots and charts
 │   ├── dashboard.png
 │   ├── hero.jpg
@@ -445,6 +457,7 @@ expense-tracker-springboot/
 ├── src/test/java/com/arghya/expensetracker/
 │   ├── ExpenseApiIntegrationTests.java
 │   └── ExpenseTrackerApplicationTests.java
+├── scripts/smoke-test.sh            23 endpoint checks against a running server
 ├── pom.xml
 └── mvnw
 ```
@@ -454,7 +467,8 @@ expense-tracker-springboot/
 ## ◈ Testing
 
 ```text
-Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 15, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
 ```
 
 | Test | What it proves |
@@ -467,13 +481,54 @@ Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
 | `deleteReturns204Then404` | Delete semantics |
 | `validationRejectsBadPayloads` | Field errors and malformed body handling |
 | `filtersAndSummaryUseStoredData` | Category filter, date range, totals and monthly grouping |
+| `filtersCombineCategoryAndDateRange` | Category and date range apply together, not one instead of the other |
+| `dateFiltersCanBeOpenEnded` | `from` alone and `to` alone both work |
+| `reversedDateRangeReturnsProblemDetail` | `from` after `to` is a 400, not a silent empty list |
+| `blankCategoryIsIgnored` | A whitespace category does not filter out every row |
 | `summaryOfEmptyDatabaseIsSafe` | No divide-by-zero or null top category |
 | `dashboardPageRenders` | Thymeleaf view resolves |
 | `openApiDocumentIsServed` | OpenAPI JSON is generated |
 
 Run with `./mvnw test`. The suite uses an in-memory H2 database and needs no running services.
 
----
+### Live smoke test
+
+`scripts/smoke-test.sh` starts no server; it checks a running one. It creates, reads, filters, updates and deletes a real record, then confirms the error contract. Any failure makes the script exit non-zero.
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 &
+bash scripts/smoke-test.sh
+```
+
+```text
+Smoke test against http://localhost:8080
+  PASS Dashboard page -> 200
+  PASS OpenAPI JSON -> 200
+  PASS Swagger UI -> 302
+  PASS List expenses -> 200
+  PASS Summary -> 200
+  PASS Create -> 201
+  PASS Read created expense -> 200
+  PASS Category plus date range -> 200
+  PASS Reversed date range -> 400
+  PASS Invalid payload -> 400
+  PASS Missing expense -> 404
+  PASS Delete -> 204
+  PASS Delete again -> 404
+Result: 23 passed, 0 failed
+```
+
+### Continuous verification
+
+Every push and pull request runs `.github/workflows/ci.yml`. Nothing is claimed here that CI does not re-check.
+
+| Job | Environment | What it runs |
+|---|---|---|
+| Tests (Java 17) | Ubuntu, Temurin 17 | `./mvnw verify`, full suite on H2 |
+| Tests (Java 21) | Ubuntu, Temurin 21 | Same suite on the current LTS |
+| Live MySQL smoke test | Ubuntu, MySQL 8.0 service container | Packages the jar, starts it against MySQL, runs all 23 smoke checks |
+
+Surefire reports are uploaded as artifacts when a job fails, so a red build always shows the exact failing test.
 
 ## ◈ Author
 

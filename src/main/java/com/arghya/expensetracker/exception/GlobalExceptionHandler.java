@@ -67,4 +67,12 @@ public class GlobalExceptionHandler {
         problem.setType(URI.create("https://expense-tracker.dev/problems/conflict"));
         return problem;
     }
+
+    @ExceptionHandler(InvalidDateRangeException.class)
+    public ProblemDetail handleInvalidDateRange(InvalidDateRangeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Invalid date range");
+        problem.setType(URI.create("https://expense-tracker.dev/problems/invalid-date-range"));
+        return problem;
+    }
 }

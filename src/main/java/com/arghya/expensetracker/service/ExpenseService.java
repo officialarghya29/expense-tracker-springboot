@@ -5,6 +5,7 @@ import com.arghya.expensetracker.dto.ExpenseSummary;
 import com.arghya.expensetracker.dto.MonthlyTotal;
 import com.arghya.expensetracker.entity.Expense;
 import com.arghya.expensetracker.exception.ExpenseNotFoundException;
+import com.arghya.expensetracker.exception.InvalidDateRangeException;
 import com.arghya.expensetracker.repository.ExpenseRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,18 +28,17 @@ public class ExpenseService {
 
     @Transactional(readOnly = true)
     public List<Expense> getAllExpenses() {
-        return expenseRepository.findAllByOrderByDateDescIdDesc();
+        return expenseRepository.search(null, null, null);
     }
 
     @Transactional(readOnly = true)
     public List<Expense> getExpenses(String category, LocalDate from, LocalDate to) {
-        if (category != null && !category.isBlank()) {
-            return expenseRepository.findByCategoryIgnoreCaseOrderByDateDescIdDesc(category.trim());
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new InvalidDateRangeException(
+                    "'from' (" + from + ") must not be after 'to' (" + to + ")");
         }
-        if (from != null && to != null) {
-            return expenseRepository.findByDateBetweenOrderByDateDescIdDesc(from, to);
-        }
-        return getAllExpenses();
+        String categoryFilter = (category == null || category.isBlank()) ? null : category.trim();
+        return expenseRepository.search(categoryFilter, from, to);
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +71,6 @@ public class ExpenseService {
 
     @Transactional(readOnly = true)
     public ExpenseSummary getSummary() {
-        List<Expense> expenses = expenseRepository.findAll();
         List<CategoryTotal> byCategory = expenseRepository.sumByCategory().stream()
                 .map(row -> new CategoryTotal(row.getCategory(), round(row.getTotal()), row.getExpenseCount()))
                 .toList();
@@ -83,7 +82,7 @@ public class ExpenseService {
                         round(row.getTotal())))
                 .toList();
 
-        long count = expenses.size();
+        long count = expenseRepository.count();
         double total = round(expenseRepository.sumAmount());
         double average = count == 0 ? 0 : round(total / count);
         String topCategory = byCategory.isEmpty() ? null : byCategory.get(0).category();

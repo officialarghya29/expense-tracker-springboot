@@ -180,4 +180,58 @@ class ExpenseApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/expenses']").exists());
     }
+
+    @Test
+    void filtersCombineCategoryAndDateRange() throws Exception {
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"December food\",\"amount\":300,\"category\":\"Food\",\"date\":\"2026-12-05\"}"));
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"November food\",\"amount\":150,\"category\":\"Food\",\"date\":\"2026-11-14\"}"));
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"December travel\",\"amount\":500,\"category\":\"Travel\",\"date\":\"2026-12-20\"}"));
+
+        mockMvc.perform(get("/expenses")
+                        .param("category", "Food")
+                        .param("from", "2026-12-01")
+                        .param("to", "2026-12-31"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title").value("December food"));
+    }
+
+    @Test
+    void dateFiltersCanBeOpenEnded() throws Exception {
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Old\",\"amount\":10,\"category\":\"Food\",\"date\":\"2026-01-05\"}"));
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"New\",\"amount\":20,\"category\":\"Food\",\"date\":\"2026-12-05\"}"));
+
+        mockMvc.perform(get("/expenses").param("from", "2026-06-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title").value("New"));
+
+        mockMvc.perform(get("/expenses").param("to", "2026-06-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title").value("Old"));
+    }
+
+    @Test
+    void reversedDateRangeReturnsProblemDetail() throws Exception {
+        mockMvc.perform(get("/expenses").param("from", "2026-12-31").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid date range"))
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void blankCategoryIsIgnored() throws Exception {
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Groceries\",\"amount\":400,\"category\":\"Food\",\"date\":\"2026-12-02\"}"));
+
+        mockMvc.perform(get("/expenses").param("category", "  "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+    }
 }

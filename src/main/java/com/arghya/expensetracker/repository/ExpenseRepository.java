@@ -3,6 +3,7 @@ package com.arghya.expensetracker.repository;
 import com.arghya.expensetracker.entity.Expense;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -11,11 +12,20 @@ import java.util.List;
 @Repository
 public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
-    List<Expense> findAllByOrderByDateDescIdDesc();
-
-    List<Expense> findByCategoryIgnoreCaseOrderByDateDescIdDesc(String category);
-
-    List<Expense> findByDateBetweenOrderByDateDescIdDesc(LocalDate from, LocalDate to);
+    /**
+     * One query for every filter combination. A null argument means "no filter",
+     * so category, from, to and category+range all use the same ordered path.
+     */
+    @Query("""
+            select e from Expense e
+            where (:category is null or lower(e.category) = lower(:category))
+              and (:from is null or e.date >= :from)
+              and (:to is null or e.date <= :to)
+            order by e.date desc, e.id desc
+            """)
+    List<Expense> search(@Param("category") String category,
+                         @Param("from") LocalDate from,
+                         @Param("to") LocalDate to);
 
     @Query("select coalesce(sum(e.amount), 0) from Expense e")
     double sumAmount();
