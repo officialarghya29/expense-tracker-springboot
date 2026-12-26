@@ -1,26 +1,56 @@
 package com.arghya.expensetracker.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
 
 @Entity
+@Table(
+        name = "expenses",
+        indexes = {
+                @Index(name = "idx_expense_category", columnList = "category"),
+                @Index(name = "idx_expense_date", columnList = "expense_date")
+        }
+)
 public class Expense {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotBlank(message = "title is required")
+    @Size(max = 120, message = "title must be at most 120 characters")
+    @Column(nullable = false, length = 120)
     private String title;
+
+    @NotNull(message = "amount is required")
+    @Positive(message = "amount must be greater than zero")
+    @Column(nullable = false)
     private Double amount;
+
+    @NotBlank(message = "category is required")
+    @Size(max = 60, message = "category must be at most 60 characters")
+    @Column(nullable = false, length = 60)
     private String category;
-    private String date;
+
+    @NotNull(message = "date is required")
+    @Column(name = "expense_date", nullable = false)
+    private LocalDate date;
 
     public Expense() {
     }
 
-    public Expense(Long id, String title, Double amount, String category, String date) {
+    public Expense(Long id, String title, Double amount, String category, LocalDate date) {
         this.id = id;
         this.title = title;
         this.amount = amount;
@@ -60,11 +90,11 @@ public class Expense {
         this.category = category;
     }
 
-    public String getDate() {
+    public LocalDate getDate() {
         return date;
     }
 
-    public void setDate(String date) {
+    public void setDate(LocalDate date) {
         this.date = date;
     }
 }

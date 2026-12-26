@@ -44,6 +44,13 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- H2 (zero-setup profile and tests) -->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+
 		<!-- Thymeleaf -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

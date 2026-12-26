@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Expense Tracker — Control Center</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💠</text></svg>">
+    <script src="/js/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #05070f;
+            --panel: rgba(18, 24, 44, 0.72);
+            --line: rgba(120, 190, 255, 0.16);
+            --cyan: #35f0d0;
+            --violet: #8b7bff;
+            --pink: #ff58b0;
+            --text: #e8f1ff;
+            --muted: #8ea2c4;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(1100px 600px at 8% -10%, rgba(53, 240, 208, 0.16), transparent 60%),
+                radial-gradient(900px 500px at 100% 0%, rgba(139, 123, 255, 0.20), transparent 60%),
+                radial-gradient(700px 500px at 50% 120%, rgba(255, 88, 176, 0.12), transparent 60%),
+                var(--bg);
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(120, 190, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(120, 190, 255, 0.05) 1px, transparent 1px);
+            background-size: 56px 56px;
+            mask-image: radial-gradient(circle at 50% 30%, black, transparent 78%);
+        }
+        .shell { position: relative; max-width: 1180px; margin: 0 auto; padding: 34px 22px 70px; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+        .brand { display: flex; align-items: center; gap: 14px; }
+        .mark {
+            width: 46px; height: 46px; border-radius: 14px;
+            background: linear-gradient(135deg, var(--cyan), var(--violet));
+            box-shadow: 0 0 30px rgba(53, 240, 208, 0.45);
+            display: grid; place-items: center;
+            font-weight: 800; color: #04121a; letter-spacing: -1px;
+        }
+        .brand h1 { margin: 0; font-size: 21px; letter-spacing: 0.4px; }
+        .brand p { margin: 3px 0 0; font-size: 12px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+        .badge {
+            font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase;
+            padding: 8px 14px; border-radius: 999px;
+            border: 1px solid rgba(53, 240, 208, 0.35);
+            color: var(--cyan); background: rgba(53, 240, 208, 0.08);
+        }
+        .grid-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 30px; }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 20px;
+            backdrop-filter: blur(14px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 24px 60px rgba(0, 0, 0, 0.35);
+        }
+        .card .label { font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
+        .card .value { font-size: 30px; font-weight: 700; margin-top: 10px; letter-spacing: -0.5px; }
+        .card .value small { font-size: 14px; color: var(--muted); font-weight: 500; }
+        .glow-cyan { color: var(--cyan); text-shadow: 0 0 24px rgba(53, 240, 208, 0.4); }
+        .glow-violet { color: var(--violet); text-shadow: 0 0 24px rgba(139, 123, 255, 0.4); }
+        .glow-pink { color: var(--pink); text-shadow: 0 0 24px rgba(255, 88, 176, 0.4); }
+        .panels { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 16px; margin-top: 16px; }
+        .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .panel-head h2 { font-size: 15px; margin: 0; letter-spacing: 0.3px; }
+        .panel-head span { font-size: 11px; color: var(--muted); letter-spacing: 1.4px; text-transform: uppercase; }
+        .chart-wrap { position: relative; height: 250px; }
+        form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        form .full { grid-column: 1 / -1; }
+        label { display: block; font-size: 11px; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+        input, select {
+            width: 100%; padding: 11px 12px; border-radius: 11px; color: var(--text);
+            background: rgba(7, 12, 26, 0.85); border: 1px solid var(--line);
+            font-size: 14px; outline: none;
+        }
+        input:focus, select:focus { border-color: rgba(53, 240, 208, 0.7); box-shadow: 0 0 0 3px rgba(53, 240, 208, 0.12); }
+        button {
+            cursor: pointer; border: 0; border-radius: 12px; padding: 12px 16px;
+            font-weight: 700; font-size: 13px; letter-spacing: 1px; text-transform: uppercase;
+            background: linear-gradient(135deg, var(--cyan), var(--violet));
+            color: #04121a; box-shadow: 0 10px 30px rgba(53, 240, 208, 0.25);
+        }
+        button:hover { filter: brightness(1.08); }
+        table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        th, td { text-align: left; padding: 11px 10px; font-size: 13.5px; border-bottom: 1px solid rgba(120, 190, 255, 0.09); }
+        th { font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+        td.amount { font-variant-numeric: tabular-nums; color: var(--cyan); font-weight: 600; }
+        .pill { font-size: 11px; padding: 4px 10px; border-radius: 999px; background: rgba(139, 123, 255, 0.14); color: #c3bcff; border: 1px solid rgba(139, 123, 255, 0.25); }
+        .del { background: transparent; color: var(--pink); border: 1px solid rgba(255, 88, 176, 0.35); padding: 5px 10px; font-size: 11px; box-shadow: none; }
+        .empty { color: var(--muted); text-align: center; padding: 26px 0; font-size: 13.5px; }
+        #toast {
+            position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
+            background: rgba(10, 18, 34, 0.95); border: 1px solid rgba(53, 240, 208, 0.4);
+            color: var(--text); padding: 12px 20px; border-radius: 12px; font-size: 13px;
+            opacity: 0; transition: 0.25s ease; pointer-events: none;
+        }
+        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .full-row { grid-column: 1 / -1; margin-top: 16px; }
+        @media (max-width: 900px) {
+            .grid-stats { grid-template-columns: repeat(2, 1fr); }
+            .panels { grid-template-columns: 1fr; }
+            form { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <header>
+        <div class="brand">
+            <div class="mark">ET</div>
+            <div>
+                <h1>Expense Tracker</h1>
+                <p>Control Center</p>
+            </div>
+        </div>
+        <div class="badge" id="status">Connecting…</div>
+    </header>
+
+    <section class="grid-stats">
+        <div class="card">
+            <div class="label">Total spend</div>
+            <div class="value glow-cyan" id="stat-total">—</div>
+        </div>
+        <div class="card">
+            <div class="label">Records</div>
+            <div class="value" id="stat-count">—</div>
+        </div>
+        <div class="card">
+            <div class="label">Average</div>
+            <div class="value glow-violet" id="stat-avg">—</div>
+        </div>
+        <div class="card">
+            <div class="label">Top category</div>
+            <div class="value glow-pink" id="stat-top" style="font-size: 22px;">—</div>
+        </div>
+    </section>
+
+    <section class="panels">
+        <div class="card">
+            <div class="panel-head"><h2>Spend by category</h2><span>live</span></div>
+            <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="panel-head"><h2>Spend by month</h2><span>trailing</span></div>
+            <div class="chart-wrap"><canvas id="monthChart"></canvas></div>
+        </div>
+    </section>
+
+    <section class="panels">
+        <div class="card">
+            <div class="panel-head"><h2>Add expense</h2><span>POST /expenses</span></div>
+            <form id="expense-form">
+                <div class="full">
+                    <label for="title">Title</label>
+                    <input id="title" name="title" placeholder="Metro card top-up" maxlength="120" required>
+                </div>
+                <div>
+                    <label for="amount">Amount</label>
+                    <input id="amount" name="amount" type="number" step="0.01" min="0.01" placeholder="250.00" required>
+                </div>
+                <div>
+                    <label for="category">Category</label>
+                    <input id="category" name="category" list="categories" placeholder="Transport" maxlength="60" required>
+                    <datalist id="categories">
+                        <option>Food</option><option>Transport</option><option>Rent</option>
+                        <option>Utilities</option><option>Health</option><option>Learning</option><option>Fun</option>
+                    </datalist>
+                </div>
+                <div class="full">
+                    <label for="date">Date</label>
+                    <input id="date" name="date" type="date" required>
+                </div>
+                <div class="full">
+                    <button type="submit">Store expense</button>
+                </div>
+            </form>
+        </div>
+        <div class="card">
+            <div class="panel-head"><h2>Category split</h2><span>aggregated</span></div>
+            <table>
+                <thead><tr><th>Category</th><th>Records</th><th style="text-align:right;">Total</th></tr></thead>
+                <tbody id="category-table"><tr><td colspan="3" class="empty">No data yet</td></tr></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card full-row">
+        <div class="panel-head"><h2>Ledger</h2><span id="ledger-note">GET /expenses</span></div>
+        <table>
+            <thead>
+            <tr><th>Date</th><th>Title</th><th>Category</th><th style="text-align:right;">Amount</th><th></th></tr>
+            </thead>
+            <tbody id="ledger"><tr><td colspan="5" class="empty">No expenses yet</td></tr></tbody>
+        </table>
+    </section>
+</div>
+<div id="toast"></div>
+
+<script>
+    const currency = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
+    const money = n => currency.format(Number(n || 0));
+    let categoryChart, monthChart;
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    async function api(path, options) {
+        const response = await fetch(path, options);
+        if (!response.ok) {
+            let detail = 'Request failed (' + response.status + ')';
+            try {
+                const body = await response.json();
+                if (body.detail) detail = body.detail;
+                else if (body.errors) detail = Object.values(body.errors).join(', ');
+            } catch (ignored) {
+            }
+            throw new Error(detail);
+        }
+        if (response.status === 204) return null;
+        return response.json();
+    }
+
+    function drawCategoryChart(rows) {
+        const ctx = document.getElementById('categoryChart');
+        const labels = rows.map(r => r.category);
+        const values = rows.map(r => r.total);
+        const colors = ['#35f0d0', '#8b7bff', '#ff58b0', '#ffe066', '#4cc9f0', '#b388ff', '#7bffb2'];
+        const config = {
+            type: 'doughnut',
+            data: {
+                labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: labels.map((_, i) => colors[i % colors.length]),
+                    borderColor: 'rgba(5, 7, 15, 0.9)',
+                    borderWidth: 3,
+                    hoverOffset: 10
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: {position: 'bottom', labels: {color: '#8ea2c4', boxWidth: 10, font: {size: 11}}},
+                    tooltip: {callbacks: {label: c => ' ' + c.label + ': ' + money(c.raw)}}
+                }
+            }
+        };
+        if (categoryChart) {
+            categoryChart.data = config.data;
+            categoryChart.update();
+        } else {
+            categoryChart = new Chart(ctx, config);
+        }
+    }
+
+    function drawMonthChart(rows) {
+        const ctx = document.getElementById('monthChart');
+        const gradient = ctx.getContext('2d').createLinearGradient(0, 0, 0, 250);
+        gradient.addColorStop(0, 'rgba(53, 240, 208, 0.95)');
+        gradient.addColorStop(1, 'rgba(139, 123, 255, 0.15)');
+        const config = {
+            type: 'bar',
+            data: {
+                labels: rows.map(r => r.label),
+                datasets: [{
+                    label: 'Spend',
+                    data: rows.map(r => r.total),
+                    backgroundColor: gradient,
+                    borderRadius: 8,
+                    maxBarThickness: 46
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {callbacks: {label: c => ' ' + money(c.raw)}}
+                },
+                scales: {
+                    x: {grid: {display: false}, ticks: {color: '#8ea2c4', font: {size: 11}}},
+                    y: {
+                        grid: {color: 'rgba(120, 190, 255, 0.08)'},
+                        ticks: {color: '#8ea2c4', font: {size: 11}, callback: v => '₹' + v}
+                    }
+                }
+            }
+        };
+        if (monthChart) {
+            monthChart.data = config.data;
+            monthChart.update();
+        } else {
+            monthChart = new Chart(ctx, config);
+        }
+    }
+
+    function renderTable(rows) {
+        const ledger = document.getElementById('ledger');
+        if (!rows.length) {
+            ledger.innerHTML = '<tr><td colspan="5" class="empty">No expenses yet</td></tr>';
+            return;
+        }
+        ledger.innerHTML = rows.map(r => `
+            <tr>
+                <td>${r.date}</td>
+                <td>${escapeHtml(r.title)}</td>
+                <td><span class="pill">${escapeHtml(r.category)}</span></td>
+                <td class="amount" style="text-align:right;">${money(r.amount)}</td>
+                <td style="text-align:right;"><button class="del" data-id="${r.id}">delete</button></td>
+            </tr>`).join('');
+        ledger.querySelectorAll('.del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                try {
+                    await api('/expenses/' + btn.dataset.id, {method: 'DELETE'});
+                    toast('Expense deleted');
+                    await refresh();
+                } catch (error) {
+                    toast(error.message);
+                }
+            });
+        });
+    }
+
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    async function refresh() {
+        const [summary, expenses] = await Promise.all([api('/expenses/summary'), api('/expenses')]);
+        document.getElementById('stat-total').textContent = money(summary.total);
+        document.getElementById('stat-count').textContent = summary.count;
+        document.getElementById('stat-avg').textContent = money(summary.average);
+        document.getElementById('stat-top').textContent = summary.topCategory || '—';
+        document.getElementById('status').textContent = 'API online';
+        document.getElementById('ledger-note').textContent = expenses.length + ' record(s)';
+
+        const categoryTable = document.getElementById('category-table');
+        categoryTable.innerHTML = summary.byCategory.length
+            ? summary.byCategory.map(row => `
+                <tr>
+                    <td>${escapeHtml(row.category)}</td>
+                    <td>${row.count}</td>
+                    <td class="amount" style="text-align:right;">${money(row.total)}</td>
+                </tr>`).join('')
+            : '<tr><td colspan="3" class="empty">No data yet</td></tr>';
+
+        drawCategoryChart(summary.byCategory);
+        drawMonthChart(summary.byMonth);
+        renderTable(expenses);
+    }
+
+    document.getElementById('expense-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const payload = {
+            title: document.getElementById('title').value,
+            amount: Number(document.getElementById('amount').value),
+            category: document.getElementById('category').value,
+            date: document.getElementById('date').value
+        };
+        try {
+            await api('/expenses', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            event.target.reset();
+            document.getElementById('date').valueAsDate = new Date();
+            toast('Expense stored');
+            await refresh();
+        } catch (error) {
+            toast(error.message);
+        }
+    });
+
+    document.getElementById('date').valueAsDate = new Date();
+    refresh().catch(error => {
+        document.getElementById('status').textContent = 'API offline';
+        toast(error.message);
+    });
+</script>
+</body>
+</html>
