@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -27,14 +28,14 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
                          @Param("from") LocalDate from,
                          @Param("to") LocalDate to);
 
-    @Query("select coalesce(sum(e.amount), 0) from Expense e")
-    double sumAmount();
+    @Query("select sum(e.amount) from Expense e")
+    BigDecimal sumAmount();
 
     @Query("""
             select e.category as category, sum(e.amount) as total, count(e) as expenseCount
             from Expense e
             group by e.category
-            order by sum(e.amount) desc
+            order by sum(e.amount) desc, e.category asc
             """)
     List<CategoryAggregate> sumByCategory();
 
@@ -49,7 +50,7 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     interface CategoryAggregate {
         String getCategory();
 
-        Double getTotal();
+        BigDecimal getTotal();
 
         Long getExpenseCount();
     }
@@ -59,6 +60,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
         Integer getMonth();
 
-        Double getTotal();
+        BigDecimal getTotal();
     }
 }

@@ -10,15 +10,20 @@ import com.arghya.expensetracker.repository.ExpenseRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 @Transactional
 public class ExpenseService {
+
+    private static final int MONEY_SCALE = 2;
 
     private final ExpenseRepository expenseRepository;
 
@@ -72,19 +77,21 @@ public class ExpenseService {
     @Transactional(readOnly = true)
     public ExpenseSummary getSummary() {
         List<CategoryTotal> byCategory = expenseRepository.sumByCategory().stream()
-                .map(row -> new CategoryTotal(row.getCategory(), round(row.getTotal()), row.getExpenseCount()))
+                .map(row -> new CategoryTotal(row.getCategory(), money(row.getTotal()), row.getExpenseCount()))
                 .toList();
         List<MonthlyTotal> byMonth = expenseRepository.sumByMonth().stream()
                 .map(row -> new MonthlyTotal(
                         String.format("%04d-%02d", row.getYear(), row.getMonth()),
                         Month.of(row.getMonth()).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
                                 + " " + row.getYear(),
-                        round(row.getTotal())))
+                        money(row.getTotal())))
                 .toList();
 
         long count = expenseRepository.count();
-        double total = round(expenseRepository.sumAmount());
-        double average = count == 0 ? 0 : round(total / count);
+        BigDecimal total = money(Optional.ofNullable(expenseRepository.sumAmount()).orElse(BigDecimal.ZERO));
+        BigDecimal average = count == 0
+                ? BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+                : total.divide(BigDecimal.valueOf(count), MONEY_SCALE, RoundingMode.HALF_UP);
         String topCategory = byCategory.isEmpty() ? null : byCategory.get(0).category();
 
         return new ExpenseSummary(total, count, average, topCategory, byCategory, byMonth);
@@ -95,7 +102,7 @@ public class ExpenseService {
         expense.setCategory(expense.getCategory().trim());
     }
 
-    private double round(double value) {
-        return Math.round(value * 100.0) / 100.0;
+    private BigDecimal money(BigDecimal value) {
+        return (value == null ? BigDecimal.ZERO : value).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
     }
 }

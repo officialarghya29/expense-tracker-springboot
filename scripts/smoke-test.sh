@@ -69,6 +69,7 @@ fi
 URI="$BASE_URL/expenses/$id"
 check "Read created expense" 200 "$URI"
 contains "Read returns the stored title" '"title":"Smoke test entry"' "$URI"
+contains "Amount keeps two decimals" '"amount":42.42' "$URI"
 check "Filter by category" 200 "$BASE_URL/expenses?category=Smoke"
 contains "Category filter returns the new row" '"id":'"$id" "$BASE_URL/expenses?category=Smoke"
 check "Filter by date range" 200 "$BASE_URL/expenses?from=2026-12-01&to=2026-12-31"
@@ -87,6 +88,13 @@ check "Malformed JSON" 400 -X POST "$BASE_URL/expenses" \
   -H 'Content-Type: application/json' -d '{not json'
 check "Missing expense" 404 "$BASE_URL/expenses/999999999"
 contains "Missing expense uses problem detail" '"status":404' "$BASE_URL/expenses/999999999"
+
+# Delete
+check "Wrong HTTP method" 405 -X DELETE "$BASE_URL/expenses"
+check "Unsupported media type" 415 -X POST "$BASE_URL/expenses" \
+  -H 'Content-Type: text/plain' -d 'hello'
+check "Unknown path" 404 "$BASE_URL/does-not-exist"
+contains "Unknown path uses problem detail" '"title":"Resource not found"' "$BASE_URL/does-not-exist"
 
 # Delete
 check "Delete" 204 -X DELETE "$URI"

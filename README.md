@@ -7,7 +7,7 @@
 ![Java](https://img.shields.io/badge/Java-17%2B-35f0d0?style=flat-square&labelColor=0e1526)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.4-8b7bff?style=flat-square&labelColor=0e1526)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0.46-ff58b0?style=flat-square&labelColor=0e1526)
-![Tests](https://img.shields.io/badge/tests-15%20passing-35f0d0?style=flat-square&labelColor=0e1526)
+![Tests](https://img.shields.io/badge/tests-19%20passing-35f0d0?style=flat-square&labelColor=0e1526)
 ![CI](https://github.com/officialarghya29/expense-tracker-springboot/actions/workflows/ci.yml/badge.svg?branch=main)
 ![License](https://img.shields.io/badge/license-MIT-8b7bff?style=flat-square&labelColor=0e1526)
 
@@ -17,7 +17,7 @@
 
 | Metric | Measured value |
 |---|---|
-| Test suite | **15 tests, 0 failures, 0 errors** |
+| Test suite | **19 tests, 0 failures, 0 errors** |
 | Cold start (MySQL profile) | **3.85 s** median over 3 runs |
 | Time to first successful request | **4.50 – 4.85 s** |
 | `GET /expenses` p50 / p95 | **3.23 ms / 5.38 ms** |
@@ -25,7 +25,7 @@
 | Peak read throughput measured | **1,314 req/s** at 8 concurrent clients |
 | Memory with `-Xmx256m` | **473 MB RSS** at start, 485 MB after 300 requests |
 | Database footprint, 30 expenses | **48 KB data + 32 KB index** |
-| End-to-end smoke checks | **23 of 23 pass** on H2 and on MySQL 8 |
+| End-to-end smoke checks | **28 of 28 pass** on H2 and on MySQL 8 |
 | Runnable without MySQL | **Yes** — `h2` profile, zero setup |
 
 ---
@@ -59,7 +59,7 @@ Every figure above is read from `GET /expenses/summary` and `GET /expenses` on a
 | Interactive docs | `/swagger-ui.html` | OpenAPI 3.1, Springdoc 2.8.9 |
 | Dashboard | `/` | Thymeleaf + Chart.js, no build step |
 
-**Error model.** All failures return `application/problem+json` with `type`, `title`, `status`, `detail` and `instance`. Field validation adds an `errors` map keyed by field name. No stack trace ever reaches a client.
+**Error model.** All failures return `application/problem+json` with `type`, `title`, `status`, `detail` and `instance`. This includes validation, malformed bodies, missing records, invalid date ranges, unknown paths, unsupported methods and media types. Field validation adds an `errors` map keyed by field name. No stack trace ever reaches a client.
 
 ```json
 {
@@ -153,7 +153,7 @@ The JDBC URL runs with `createDatabaseIfNotExist=true`, so the `CREATE DATABASE`
 ### Build and test
 
 ```bash
-./mvnw test              # 15 tests on H2, no external service
+./mvnw test              # 19 tests on H2, no external service
 ./mvnw package           # runnable fat jar in target/
 java -jar target/expense-tracker-0.0.1-SNAPSHOT.jar
 
@@ -191,15 +191,17 @@ curl -i -X DELETE http://localhost:8080/expenses/1
 |---|---|---|
 | `id` | long | Generated, read-only |
 | `title` | string | Required, 1–120 characters, trimmed |
-| `amount` | double | Required, greater than 0 |
+| `amount` | decimal | Required, at least 0.01, at most 2 decimal places, at most 12 integer digits |
 | `category` | string | Required, 1–60 characters, trimmed |
 | `date` | ISO date | Required, `yyyy-MM-dd` |
+
+`amount` is stored as `DECIMAL(14,2)` and handled as `BigDecimal` in Java, so summed values never drift. More than two decimal places returns `400` with `errors.amount`.
 
 **Verified responses** — run against MySQL 8, one request per row:
 
 | Request | Status | Body (abridged) |
 |---|---|---|
-| `POST /expenses` | `201` | `{"id":1,"title":"Team lunch","amount":1250.5,...}` + `Location: /expenses/1` |
+| `POST /expenses` | `201` | `{"id":1,"title":"Team lunch","amount":1250.50,...}` + `Location: /expenses/1` |
 | `GET /expenses` | `200` | `[{"id":2,...},{"id":1,...}]`, newest date first |
 | `GET /expenses/1` | `200` | `{"id":1,"title":"Team lunch",...}` |
 | `GET /expenses/9999` | `404` | problem detail, `"title":"Expense not found"` |
@@ -266,16 +268,19 @@ The API serves the same workload at `p50 4.57 ms` with a 256 MB heap, versus `p5
 | Area | Before | After |
 |---|---|---|
 | Configuration | Hard-coded MySQL URL and `YOUR_PASSWORD` placeholder; app exits on start | Environment-driven config with working defaults, plus an `h2` profile |
-| Test suite | 1 empty context test, requires a live MySQL | 15 tests on H2 plus a 23-check live smoke test on MySQL in CI |
+| Test suite | 1 empty context test, requires a live MySQL | 19 tests on H2 plus a 28-check live smoke test on MySQL in CI |
 | Missing record | `GET`/`PUT`/`DELETE` on a missing id returned `200` or a raw error | `404` problem detail for all three |
 | Update behaviour | `PUT` accepted a new `id` and could create a duplicate row | Loads the existing row, keeps the id, 404 when absent |
 | Input validation | None; blank titles and negative amounts accepted | Field-level validation with a per-field error map |
 | Malformed JSON | `500` with a stack trace | `400` problem detail |
 | Date field | Free-form string, unvalidated | `LocalDate`, ISO format enforced |
+| Money type | `double`, rounding drift on sums | `BigDecimal` in Java, `DECIMAL(14,2)` in the database, 2-place limit on input |
 | List order | Database default order | Newest first, then id, deterministic |
 | Read options | Full list only | Category filter, date range filter, combined filters, open-ended ranges, single record |
 | Analytics | None | Summary endpoint with category and month aggregates computed in SQL |
 | Delete response | `200` with a text body | `204`, `404` when already gone |
+| Framework errors | Default `{timestamp,status,error,path}` body for unknown paths, 405 and 415 | Problem detail with a stable `type` for every handled framework error |
+| Unexpected errors | Default error page | `500` problem detail, details logged on the server only |
 | CORS | Open to all origins, no documentation | Open, intentional for a demo API, documented here |
 | Dashboard | None | Live Thymeleaf control center with bundled Chart.js |
 | Visual assets | None | Screenshots and charts captured from real runs |
@@ -388,8 +393,8 @@ Colab and Kaggle are useful here as **free CPU hosts**, not as GPU machines. The
 
 | Check | Result | Status |
 |---|---|---|
-| Tests pass with no external service | 15/15 on H2 | Pass |
-| Every endpoint checked against a real server | 23/23 on H2 and MySQL | Pass |
+| Tests pass with no external service | 19/19 on H2 | Pass |
+| Every endpoint checked against a real server | 28/28 on H2 and MySQL | Pass |
 | Cold start under 5 s | 3.85 s median | Pass |
 | Read p95 under 10 ms at 30 rows | 5.38 ms | Pass |
 | Write p95 under 25 ms | 15.41 ms | Pass |
@@ -467,7 +472,7 @@ expense-tracker-springboot/
 ## ◈ Testing
 
 ```text
-Tests run: 15, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 19, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -485,6 +490,10 @@ BUILD SUCCESS
 | `dateFiltersCanBeOpenEnded` | `from` alone and `to` alone both work |
 | `reversedDateRangeReturnsProblemDetail` | `from` after `to` is a 400, not a silent empty list |
 | `blankCategoryIsIgnored` | A whitespace category does not filter out every row |
+| `decimalAmountsStayExact` | 0.10 + 0.20 sums to exactly 0.30 |
+| `decimalsBeyondTwoPlacesAreRejected` | More than 2 decimal places or too many integer digits is a 400 |
+| `everyFrameworkErrorUsesProblemDetail` | 405, 415, unknown path, bad id and bad date all use problem detail |
+| `problemDetailCarriesInstancePath` | The `instance` field points at the requested path |
 | `summaryOfEmptyDatabaseIsSafe` | No divide-by-zero or null top category |
 | `dashboardPageRenders` | Thymeleaf view resolves |
 | `openApiDocumentIsServed` | OpenAPI JSON is generated |
@@ -509,13 +518,19 @@ Smoke test against http://localhost:8080
   PASS Summary -> 200
   PASS Create -> 201
   PASS Read created expense -> 200
+  PASS Amount keeps two decimals
   PASS Category plus date range -> 200
   PASS Reversed date range -> 400
   PASS Invalid payload -> 400
+  PASS Malformed JSON -> 400
   PASS Missing expense -> 404
+  PASS Wrong HTTP method -> 405
+  PASS Unsupported media type -> 415
+  PASS Unknown path -> 404
+  PASS Unknown path uses problem detail
   PASS Delete -> 204
   PASS Delete again -> 404
-Result: 23 passed, 0 failed
+Result: 28 passed, 0 failed
 ```
 
 ### Continuous verification
@@ -526,7 +541,7 @@ Every push and pull request runs `.github/workflows/ci.yml`. Nothing is claimed 
 |---|---|---|
 | Tests (Java 17) | Ubuntu, Temurin 17 | `./mvnw verify`, full suite on H2 |
 | Tests (Java 21) | Ubuntu, Temurin 21 | Same suite on the current LTS |
-| Live MySQL smoke test | Ubuntu, MySQL 8.0 service container | Packages the jar, starts it against MySQL, runs all 23 smoke checks |
+| Live MySQL smoke test | Ubuntu, MySQL 8.0 service container | Packages the jar, starts it against MySQL, runs all 28 smoke checks |
 
 Surefire reports are uploaded as artifacts when a job fails, so a red build always shows the exact failing test.
 

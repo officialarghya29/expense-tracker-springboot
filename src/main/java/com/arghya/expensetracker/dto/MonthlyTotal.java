@@ -1,4 +1,6 @@
 package com.arghya.expensetracker.dto;
 
-public record MonthlyTotal(String month, String label, double total) {
+import java.math.BigDecimal;
+
+public record MonthlyTotal(String month, String label, BigDecimal total) {
 }

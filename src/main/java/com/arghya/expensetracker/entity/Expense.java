@@ -7,11 +7,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -34,9 +36,10 @@ public class Expense {
     private String title;
 
     @NotNull(message = "amount is required")
-    @Positive(message = "amount must be greater than zero")
-    @Column(nullable = false)
-    private Double amount;
+    @DecimalMin(value = "0.01", message = "amount must be at least 0.01")
+    @Digits(integer = 12, fraction = 2, message = "amount must have at most 2 decimal places")
+    @Column(nullable = false, precision = 14, scale = 2)
+    private BigDecimal amount;
 
     @NotBlank(message = "category is required")
     @Size(max = 60, message = "category must be at most 60 characters")
@@ -50,7 +53,7 @@ public class Expense {
     public Expense() {
     }
 
-    public Expense(Long id, String title, Double amount, String category, LocalDate date) {
+    public Expense(Long id, String title, BigDecimal amount, String category, LocalDate date) {
         this.id = id;
         this.title = title;
         this.amount = amount;
@@ -74,11 +77,11 @@ public class Expense {
         this.title = title;
     }
 
-    public Double getAmount() {
+    public BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(Double amount) {
+    public void setAmount(BigDecimal amount) {
         this.amount = amount;
     }
 

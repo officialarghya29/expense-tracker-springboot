@@ -234,4 +234,65 @@ class ExpenseApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)));
     }
+
+    @Test
+    void decimalAmountsStayExact() throws Exception {
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Ten paise\",\"amount\":0.10,\"category\":\"Snack\",\"date\":\"2026-12-01\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amount").value(0.10));
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Twenty paise\",\"amount\":0.20,\"category\":\"Snack\",\"date\":\"2026-12-01\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/expenses/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0.30))
+                .andExpect(jsonPath("$.average").value(0.15));
+    }
+
+    @Test
+    void decimalsBeyondTwoPlacesAreRejected() throws Exception {
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Odd cents\",\"amount\":10.999,\"category\":\"Food\",\"date\":\"2026-12-01\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").exists());
+
+        mockMvc.perform(post("/expenses").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Huge\",\"amount\":123456789012345,\"category\":\"Food\",\"date\":\"2026-12-01\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").exists());
+    }
+
+    @Test
+    void everyFrameworkErrorUsesProblemDetail() throws Exception {
+        mockMvc.perform(delete("/expenses"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Method not allowed"));
+
+        mockMvc.perform(post("/expenses").contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.title").value("Unsupported media type"));
+
+        mockMvc.perform(get("/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Resource not found"));
+
+        mockMvc.perform(get("/expenses/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid parameter"));
+
+        mockMvc.perform(get("/expenses").param("from", "not-a-date"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid parameter"));
+    }
+
+    @Test
+    void problemDetailCarriesInstancePath() throws Exception {
+        mockMvc.perform(get("/expenses/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.instance").value("/expenses/999999"));
+    }
 }

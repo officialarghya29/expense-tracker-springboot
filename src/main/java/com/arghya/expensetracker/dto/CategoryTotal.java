@@ -1,4 +1,6 @@
 package com.arghya.expensetracker.dto;
 
-public record CategoryTotal(String category, double total, long count) {
+import java.math.BigDecimal;
+
+public record CategoryTotal(String category, BigDecimal total, long count) {
 }
